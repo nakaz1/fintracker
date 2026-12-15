@@ -120,6 +120,19 @@
     </div>
   </section>
 
+  <!-- ================= ИТОГИ МЕСЯЦА ================= -->
+  <section class="tab" id="tab-report">
+    <div class="card">
+      <h3>📈 Итоги месяца</h3>
+      <div class="report-head">
+        <select id="reportMonth" aria-label="Месяц"></select>
+        <span class="badge" id="reportStatus"></span>
+      </div>
+      <p class="hint">Сводка по записанным тратам и приходам. По умолчанию открывается последний завершённый месяц — куда ушли деньги и как сэкономить в следующем.</p>
+    </div>
+    <div id="reportBody"></div>
+  </section>
+
   <!-- ================= ПЛАН ================= -->
   <section class="tab" id="tab-plan">
     <div class="card tip-card">
@@ -216,6 +229,7 @@
 <nav class="tabbar">
   <button class="tabbtn active" data-tab="dashboard"><span>📊</span>Обзор</button>
   <button class="tabbtn" data-tab="expenses"><span>🧾</span>Траты</button>
+  <button class="tabbtn" data-tab="report"><span>📈</span>Итоги</button>
   <button class="tabbtn" data-tab="plan"><span>🎯</span>План</button>
   <button class="tabbtn" data-tab="debts"><span>⚠️</span>Долги</button>
   <button class="tabbtn" data-tab="data"><span>⚙️</span>Ещё</button>

@@ -113,6 +113,7 @@ function plural(n, one, few, many) {
   if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
   return many;
 }
+function cnt(n, one, few, many) { return `${n} ${plural(n, one, few, many)}`; }
 function esc(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
 
 /* ---------- tabs ---------- */
@@ -345,6 +346,202 @@ function updatePreview() {
 }
 $("expAmount").addEventListener("input", updatePreview);
 $("expCategory").addEventListener("change", () => { renderExpenseMetrics(); updatePreview(); });
+
+/* ---------- итоги месяца: сводка, куда ушло, советы на экономию ---------- */
+let reportMonth = null;
+
+function prevMonthOf(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(y, m - 2, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+function ymLabel(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  const s = new Date(y, m - 1, 1).toLocaleDateString("ru-RU", { month: "long", year: "numeric" });
+  return s[0].toUpperCase() + s.slice(1);
+}
+function reportMonths() {
+  const set = new Set([thisMonth]);
+  state.expenses.forEach(e => set.add(monthKey(e.date)));
+  state.incomes.forEach(i => set.add(monthKey(i.date)));
+  return [...set].sort().reverse();
+}
+
+function renderReport() {
+  const months = reportMonths();
+  // по умолчанию — последний завершённый месяц (если в нём есть данные), иначе текущий
+  if (!reportMonth || !months.includes(reportMonth)) {
+    const prev = prevMonthOf(thisMonth);
+    reportMonth = months.includes(prev) ? prev : thisMonth;
+  }
+  $("reportMonth").innerHTML = months.map(m =>
+    `<option value="${m}"${m === reportMonth ? " selected" : ""}>${ymLabel(m)}${m === thisMonth ? " · идёт" : ""}</option>`
+  ).join("");
+  $("reportStatus").textContent = reportMonth === thisMonth ? "месяц идёт" : "месяц завершён ✓";
+
+  const ym = reportMonth;
+  const exp = state.expenses.filter(e => monthKey(e.date) === ym);
+  const incs = state.incomes.filter(i => monthKey(i.date) === ym);
+  const spent = sum(exp, e => e.amount);
+  const received = sum(incs, i => i.amount);
+
+  if (!exp.length && !incs.length) {
+    $("reportBody").innerHTML = `<div class="card"><p class="empty">За этот месяц нет записей. Добавь траты и приходы — здесь появятся итоги: куда ушли деньги, крупнейшие траты и советы на экономию.</p></div>`;
+    return;
+  }
+
+  const baseIncome = received || state.income;
+  const left = baseIncome - spent;
+  const rate = baseIncome ? left / baseIncome * 100 : null;
+  const prevYm = prevMonthOf(ym);
+  const prevSpent = sum(state.expenses.filter(e => monthKey(e.date) === prevYm), e => e.amount);
+
+  let html = `<div class="grid2">
+    <div class="card stat">
+      <div class="stat-label">Потрачено</div>
+      <div class="stat-value">${fmt(spent)}</div>
+      <div class="stat-sub">${cnt(exp.length, "трата", "траты", "трат")}</div>
+    </div>
+    <div class="card stat">
+      <div class="stat-label">Пришло</div>
+      <div class="stat-value">${received ? fmt(received) : "—"}</div>
+      <div class="stat-sub">${received ? cnt(incs.length, "приход", "прихода", "приходов") : (state.income ? "приходы не записаны · беру план" : "приходы не записаны")}</div>
+    </div>
+    <div class="card stat">
+      <div class="stat-label">Осталось</div>
+      <div class="stat-value" style="color:${baseIncome ? (left < 0 ? "var(--danger)" : "var(--accent)") : "inherit"}">${baseIncome ? fmt(left) : "—"}</div>
+      <div class="stat-sub">${baseIncome ? (received ? "приходы − траты" : "план − траты") : "нет данных о доходе"}</div>
+    </div>
+    <div class="card stat">
+      <div class="stat-label">Норма сбережений</div>
+      <div class="stat-value">${rate === null ? "—" : rate.toFixed(0) + "%"}</div>
+      <div class="stat-sub">${rate === null ? "цель — 20%" : rate >= 20 ? "✓ цель 20% выполнена" : "цель — 20%"}</div>
+    </div>
+  </div>`;
+
+  // разбивка по категориям
+  const byCat = {};
+  exp.forEach(e => {
+    if (!byCat[e.category]) byCat[e.category] = { amt: 0, cnt: 0 };
+    byCat[e.category].amt += e.amount;
+    byCat[e.category].cnt++;
+  });
+  const cats = Object.entries(byCat).sort((a, b) => b[1].amt - a[1].amt);
+
+  let compareHtml = "";
+  if (prevSpent > 0 && spent > 0) {
+    const diff = spent - prevSpent;
+    const pct = Math.abs(diff) / prevSpent * 100;
+    compareHtml = diff > 0
+      ? `<span class="rep-up">▲ +${fmt(diff)} (+${pct.toFixed(0)}%) к прошлому месяцу</span>`
+      : diff < 0
+        ? `<span class="rep-down">▼ −${fmt(-diff)} (−${pct.toFixed(0)}%) к прошлому месяцу</span>`
+        : `Столько же, сколько в прошлом месяце`;
+  }
+
+  if (cats.length) {
+    const max = cats[0][1].amt || 1;
+    html += `<div class="card">
+      <h3>Куда ушло <span class="badge">${fmt(spent)}</span></h3>
+      ${compareHtml ? `<p class="hint">${compareHtml}</p>` : ""}
+      ${cats.map(([id, c]) => `
+        <div class="cat-row">
+          <div class="cat-head">
+            <span>${catById(id).name}</span>
+            <span>${fmt(c.amt)} · ${Math.round(c.amt / spent * 100)}% · ${cnt(c.cnt, "трата", "траты", "трат")}</span>
+          </div>
+          <div class="progress"><div class="progress-fill" style="width:${c.amt / max * 100}%;background:${catById(id).type === "wants" ? "var(--warn)" : "var(--accent2)"}"></div></div>
+        </div>`).join("")}
+      <p class="hint"><span style="color:var(--accent2)">■</span> обязательные · <span style="color:var(--warn)">■</span> желания</p>
+    </div>`;
+  } else {
+    html += `<div class="card"><h3>Куда ушло</h3><p class="empty">В этом месяце трат не было 🎉</p></div>`;
+  }
+
+  // крупнейшие траты месяца
+  const topExp = [...exp].sort((a, b) => b.amount - a.amount).slice(0, 3);
+  if (topExp.length) {
+    html += `<div class="card">
+      <h3>Крупнейшие траты</h3>
+      <div class="list">${topExp.map(e => `
+        <div class="list-item">
+          <div class="li-main">
+            <div class="li-title">${catById(e.category).name}${e.note ? " · " + esc(e.note) : ""}</div>
+            <div class="li-sub">${new Date(e.date).toLocaleDateString("ru-RU")}</div>
+          </div>
+          <div class="li-amount">−${fmt(e.amount)}</div>
+        </div>`).join("")}
+      </div>
+    </div>`;
+  }
+
+  // советы на экономию
+  const tips = [];
+  if (baseIncome) {
+    if (spent > baseIncome) {
+      tips.push(`🚨 Потрачено на <b>${fmt(spent - baseIncome)}</b> больше, чем ${received ? "пришло" : "в плане"}. В следующем месяце сначала обязательные платежи, а на желания — жёсткий лимит.`);
+    } else if (rate < 20) {
+      const need = Math.max(0, baseIncome * 0.2 - left);
+      tips.push(`📉 Норма сбережений ${rate.toFixed(0)}% при цели 20%. Откладывай <b>${fmt(baseIncome * 0.2)}</b> сразу в день прихода, а траты урежь ещё на <b>${fmt(need)}</b>.`);
+    } else {
+      tips.push(`✅ Ты сохранил <b>${fmt(left)}</b> (${rate.toFixed(0)}% дохода) — цель 20% выполнена. Сразу переведи эти деньги в цель или подушку, пока они не растворились в тратах.`);
+    }
+  }
+
+  const wantsRows = cats.filter(([id]) => catById(id).type === "wants");
+  const topWants = wantsRows[0];
+  if (topWants && spent) {
+    const [id, c] = topWants;
+    if (id === "subs") {
+      tips.push(`📱 Подписки: <b>${fmt(c.amt)}</b> за месяц (${cnt(c.cnt, "списание", "списания", "списаний")}). Отмени то, чем не пользовался: возврат до ${fmt(c.amt)}/мес и ${fmt(c.amt * 12)} за год.`);
+    } else {
+      const cut = Math.round(c.amt * 0.2);
+      tips.push(`✂️ Больше всего из желаний ушло на «${catById(id).name}» — <b>${fmt(c.amt)}</b> (${Math.round(c.amt / spent * 100)}% трат, ${cnt(c.cnt, "трата", "траты", "трат")}). Урежь на 20%: это <b>+${fmt(cut)}/мес</b> и ${fmt(cut * 12)} за год в накопления.`);
+    }
+  }
+
+  const subs = byCat.subs;
+  if (subs && topWants?.[0] !== "subs") {
+    tips.push(`📱 Подписки за месяц: <b>${fmt(subs.amt)}</b> (${cnt(subs.cnt, "списание", "списания", "списаний")}) — это ${fmt(subs.amt * 12)} в год. Проверь, чем реально пользовался, и отмени остальное.`);
+  }
+
+  const topCat = cats[0];
+  if (topCat && catById(topCat[0]).type === "needs" && spent && topCat[1].amt / spent >= 0.5) {
+    const cut10 = Math.round(topCat[1].amt * 0.1);
+    tips.push(`🏠 Главная статья — «${catById(topCat[0]).name}»: <b>${fmt(topCat[1].amt)}</b> (${Math.round(topCat[1].amt / spent * 100)}% всех трат). Пересмотри тарифы, ЖКХ или условия: снижение на 10% даст ${fmt(cut10)}/мес.`);
+  }
+
+  const freq = [...wantsRows].sort((a, b) => b[1].cnt - a[1].cnt)[0];
+  if (freq && freq[1].cnt >= 3 && freq[0] !== topWants?.[0]) {
+    const [id, c] = freq;
+    const avg = Math.round(c.amt / c.cnt);
+    tips.push(`🔁 «${catById(id).name}»: ${cnt(c.cnt, "трата", "траты", "трат")} за месяц на ${fmt(c.amt)} — в среднем ${fmt(avg)} за раз. Замени две из них — минус ${fmt(avg * 2)}/мес, ${fmt(avg * 24)} за год.`);
+  }
+
+  if (prevSpent > 0 && spent > 0) {
+    const diff = spent - prevSpent;
+    const pct = Math.abs(diff) / prevSpent * 100;
+    if (diff > prevSpent * 0.1) {
+      tips.push(`📈 Траты выросли на <b>${fmt(diff)}</b> (+${pct.toFixed(0)}%) к прошлому месяцу. Посмотри, что было разовым, а что тянет деньги каждый месяц.`);
+    } else if (diff < -prevSpent * 0.1) {
+      tips.push(`📉 Траты снизились на <b>${fmt(-diff)}</b> (−${pct.toFixed(0)}%) к прошлому месяцу. Эту разницу можно сразу направить в накопления.`);
+    }
+  }
+
+  if (!state.goals.some(g => g.emergency) && baseIncome && left > 0) {
+    tips.push(`🛟 Подушка безопасности пока не создана. Начни с ${fmt(left)} — это уже первый шаг к 3–6 месяцам расходов.`);
+  }
+
+  if (!tips.length) tips.push("🎉 Месяц прошёл спокойно: перерасхода нет. Зафиксируй результат и поставь цель на следующий месяц.");
+
+  html += `<div class="card tip-card">
+    <h3>💡 Советы на экономию</h3>
+    <div>${tips.slice(0, 5).map(t => `<div class="advice-item">${t}</div>`).join("")}</div>
+  </div>`;
+
+  $("reportBody").innerHTML = html;
+}
+$("reportMonth").addEventListener("change", e => { reportMonth = e.target.value; renderReport(); });
 
 /* ---------- plan: 50/30/20 ---------- */
 function renderPlan() {
@@ -599,7 +796,6 @@ function renderData() {
   const incTotal = sum(state.incomes, i => i.amount);
   const monthInc = monthIncomes();
   const habitsOn = Object.values(state.habits || {}).filter(Boolean).length;
-  const cnt = (n, one, few, many) => `${n} ${plural(n, one, few, many)}`;
   const rows = [
     { key: "income",       show: state.income > 0,            label: "Плановый доход",        sub: fmt(state.income), btn: "Сбросить план" },
     { key: "incomes",      show: state.incomes.length > 0,    label: "Все приходы",           sub: `${cnt(state.incomes.length, "приход", "прихода", "приходов")} · ${fmt(incTotal)}`, btn: "Удалить все приходы" },
@@ -679,7 +875,7 @@ document.addEventListener("click", e => {
 });
 
 /* ---------- render ---------- */
-function renderAll() { renderDashboard(); renderIncomes(); renderExpenses(); renderPlan(); renderDebts(); renderData(); }
+function renderAll() { renderDashboard(); renderIncomes(); renderExpenses(); renderReport(); renderPlan(); renderDebts(); renderData(); }
 renderAll();
 
 /* ---------- PWA ---------- */
