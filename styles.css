@@ -84,6 +84,24 @@ input, select {
 }
 input:focus, select:focus { outline: 2px solid var(--accent2); border-color: transparent; }
 input::placeholder { font-size: 14px; }
+
+/* iOS Safari: нативный date-инпут ломает вёрстку (налезает на соседние блоки).
+   appearance: none возвращает нормальное поведение, выбор даты остаётся. */
+input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  height: 44px;
+  line-height: normal;
+}
+input[type="date"]::-webkit-date-and-time-value {
+  margin: 0;
+  padding: 0;
+  text-align: left;
+}
+input[type="date"]::-webkit-calendar-picker-indicator {
+  opacity: .6;
+}
 .form { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .form > * { min-width: 0; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
