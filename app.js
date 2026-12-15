@@ -15,6 +15,16 @@ const CATEGORIES = [
   { id: "other",      name: "📦 Другое",       type: "wants" },
 ];
 
+const INCOME_SOURCES = [
+  { id: "salary",   name: "💼 Зарплата" },
+  { id: "advance",  name: "💵 Аванс" },
+  { id: "bonus",    name: "🏆 Премия" },
+  { id: "side",     name: "🧑‍💻 Подработка" },
+  { id: "gift",     name: "🎁 Подарок" },
+  { id: "cashback", name: "💳 Кэшбэк и возвраты" },
+  { id: "other",    name: "📦 Другой приход" },
+];
+
 const TIPS = [
   "Записывай каждую трату в день покупки — через неделю память искажает суммы до 30%.",
   "Правило 24 часов: перед необязательной покупкой дороже 3000 ₽ подожди сутки. Половина желаний исчезает.",
@@ -57,6 +67,7 @@ function attachMoneyMask(el, allowDecimals = false) {
   });
 }
 attachMoneyMask($("incomeInput"));
+attachMoneyMask($("incAmount"));
 attachMoneyMask($("expAmount"), true);
 attachMoneyMask($("goalTarget"));
 attachMoneyMask($("goalSaved"));
@@ -65,11 +76,18 @@ attachMoneyMask($("debtBalance"));
 attachMoneyMask($("debtMinPayment"));
 
 /* ---------- state ---------- */
-const DEFAULT_STATE = { income: 0, expenses: [], goals: [], debts: [], habits: {} };
+const DEFAULT_STATE = { income: 0, incomes: [], expenses: [], goals: [], debts: [], habits: {} };
 let state = load();
 function load() {
-  try { return { ...DEFAULT_STATE, ...JSON.parse(localStorage.getItem("fintracker") || "{}") }; }
-  catch { return { ...DEFAULT_STATE }; }
+  try {
+    const s = { ...DEFAULT_STATE, ...JSON.parse(localStorage.getItem("fintracker") || "{}") };
+    s.incomes = Array.isArray(s.incomes) ? s.incomes : [];
+    s.expenses = Array.isArray(s.expenses) ? s.expenses : [];
+    s.goals = Array.isArray(s.goals) ? s.goals : [];
+    s.debts = Array.isArray(s.debts) ? s.debts : [];
+    s.habits = s.habits && typeof s.habits === "object" ? s.habits : {};
+    return s;
+  } catch { return { ...DEFAULT_STATE, incomes: [], expenses: [], goals: [], debts: [], habits: {} }; }
 }
 function save() { localStorage.setItem("fintracker", JSON.stringify(state)); }
 
@@ -82,8 +100,19 @@ const dayOfMonth = now.getDate();
 const daysLeft = daysInMonth - dayOfMonth;
 
 function monthExpenses() { return state.expenses.filter(e => monthKey(e.date) === thisMonth); }
+function monthIncomes() { return state.incomes.filter(i => monthKey(i.date) === thisMonth); }
+function actualIncome() { return sum(monthIncomes(), i => i.amount); }
+/* доход для расчётов: плановый, а если он не задан — фактически пришедший за месяц */
+function monthlyIncome() { return state.income || actualIncome(); }
 function sum(arr, f) { return arr.reduce((s, x) => s + f(x), 0); }
 function catById(id) { return CATEGORIES.find(c => c.id === id) || CATEGORIES.at(-1); }
+function incSrcById(id) { return INCOME_SOURCES.find(s => s.id === id) || INCOME_SOURCES.at(-1); }
+function plural(n, one, few, many) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
 function esc(s) { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; }
 
 /* ---------- tabs ---------- */
@@ -99,22 +128,41 @@ function renderDashboard() {
   $("monthLabel").textContent = now.toLocaleDateString("ru-RU", { month: "long", year: "numeric" });
   $("incomeInput").value = state.income ? fmtInt(state.income) : "";
 
+  const fact = actualIncome();
+  const factCnt = monthIncomes().length;
+  const factBox = $("incomeFact");
+  if (state.income) {
+    if (fact > 0) {
+      const diff = state.income - fact;
+      factBox.innerHTML = `В этом месяце пришло <b>${fmt(fact)}</b> (${factCnt} ${plural(factCnt, "приход", "прихода", "приходов")}) · ` +
+        (diff > 0 ? `до плана осталось ${fmt(diff)}` : diff === 0 ? `<span style="color:var(--accent)">план выполнен 🎉</span>` : `<span style="color:var(--accent)">это на ${fmt(-diff)} больше плана 🎉</span>`);
+    } else {
+      factBox.textContent = "В этом месяце приходов пока нет — запиши первый ниже (зарплату, аванс…).";
+    }
+  } else if (fact > 0) {
+    factBox.innerHTML = `План не задан — считаю доход по факту: <b>${fmt(fact)}</b> за этот месяц.`;
+  } else {
+    factBox.textContent = "Укажи план или добавь реальные приходы ниже — тогда заработают 50/30/20, советы и цели.";
+  }
+
+  const inc = monthlyIncome();
   const exp = monthExpenses();
   const spent = sum(exp, e => e.amount);
-  const left = state.income - spent;
+  const left = inc - spent;
   const perDay = spent / dayOfMonth;
   const forecast = perDay * daysInMonth;
 
   $("statSpent").textContent = fmt(spent);
-  $("statSpentPct").textContent = state.income ? Math.round(spent / state.income * 100) + "% дохода" : "укажи доход ↑";
-  $("statLeft").textContent = state.income ? fmt(left) : "—";
+  $("statSpentPct").textContent = inc ? Math.round(spent / inc * 100) + "% дохода" : "укажи доход ↑";
+  $("statLeft").textContent = inc ? fmt(left) : "—";
   $("statLeft").style.color = left < 0 ? "var(--danger)" : "var(--accent)";
+  $("statLeftSub").textContent = state.income && fact > 0 ? `по плану · пришло ${fmt(fact)}` : "доход − расходы";
   $("statPerDay").textContent = fmt(perDay);
   $("statDaysLeft").textContent = `осталось ${daysLeft} дн. в месяце`;
   $("statForecast").textContent = fmt(forecast);
   const hint = $("statForecastHint");
-  if (state.income && forecast > state.income) {
-    hint.textContent = "⚠️ выше дохода на " + fmt(forecast - state.income);
+  if (inc && forecast > inc) {
+    hint.textContent = "⚠️ выше дохода на " + fmt(forecast - inc);
     hint.style.color = "var(--danger)";
   } else {
     hint.textContent = "при текущем темпе трат";
@@ -122,13 +170,13 @@ function renderDashboard() {
   }
 
   // savings rate
-  const rate = state.income ? Math.max(0, left / state.income * 100) : 0;
+  const rate = inc ? Math.max(0, left / inc * 100) : 0;
   const bar = $("savingsRateBar");
   bar.style.width = Math.min(100, rate * 2.5) + "%"; // 40%+ = полная шкала
   bar.className = "progress-fill" + (rate >= 20 ? "" : rate >= 10 ? " warn" : " danger");
-  $("savingsRateText").textContent = state.income
+  $("savingsRateText").textContent = inc
     ? `Сейчас ты сохраняешь ${rate.toFixed(1)}% дохода. Цель — минимум 20%. ${rate >= 20 ? "Отлично! 🎉" : "Попробуй сократить категорию-лидер ниже."}`
-    : "Укажи доход, чтобы видеть норму сбережений.";
+    : "Укажи доход или добавь приход, чтобы видеть норму сбережений.";
 
   // category bars
   const byCat = {};
@@ -148,6 +196,59 @@ $("saveIncome").addEventListener("click", () => {
   state.income = Math.max(0, parseMoney($("incomeInput").value));
   save(); renderAll();
 });
+
+/* ---------- приходы (зарплата, аванс и т.д.) ---------- */
+$("incSource").innerHTML = INCOME_SOURCES.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+$("incDate").value = now.toISOString().slice(0, 10);
+let incomesExpanded = false;
+
+$("incomeForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const amount = parseMoney($("incAmount").value);
+  if (!amount || amount <= 0) return;
+  state.incomes.push({
+    id: uid(), amount,
+    source: $("incSource").value,
+    date: $("incDate").value || now.toISOString().slice(0, 10),
+    note: $("incNote").value.trim(),
+  });
+  state.incomes.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  save();
+  $("incAmount").value = ""; $("incNote").value = "";
+  incomesExpanded = false;
+  renderAll();
+});
+
+function renderIncomes() {
+  const mi = monthIncomes();
+  const monthSum = sum(mi, i => i.amount);
+  $("incMonthBadge").textContent = monthSum ? `за месяц +${fmt(monthSum)}` : "за месяц 0 ₽";
+
+  // расшифровка приходов месяца по источникам
+  const bySrc = {};
+  mi.forEach(i => { bySrc[i.source] = (bySrc[i.source] || 0) + i.amount; });
+  const srcRows = Object.entries(bySrc).sort((a, b) => b[1] - a[1]);
+  $("incBreakdown").innerHTML = srcRows.length
+    ? `За этот месяц: ` + srcRows.map(([id, amt]) => `${incSrcById(id).name} — <b>${fmt(amt)}</b>`).join(" · ")
+    : "";
+
+  const all = state.incomes;
+  const LIMIT = 5;
+  const shown = incomesExpanded ? all : all.slice(0, LIMIT);
+  let html = shown.length ? shown.map(i => `
+    <div class="list-item">
+      <div class="li-main">
+        <div class="li-title">${incSrcById(i.source).name}${i.note ? " · " + esc(i.note) : ""}</div>
+        <div class="li-sub">${new Date(i.date).toLocaleDateString("ru-RU")}</div>
+      </div>
+      <div class="li-amount plus">+${fmt(i.amount)}</div>
+      <button class="li-del" data-del-inc="${i.id}" title="Удалить">✕</button>
+    </div>`).join("") : `<p class="empty">Приходов пока нет — добавь зарплату, аванс или другой приход 🙂</p>`;
+  if (all.length > LIMIT) {
+    html += `<button class="btn small" id="incToggle" style="align-self:center">${incomesExpanded ? "Свернуть" : `Показать все (${all.length})`}</button>`;
+  }
+  $("incomeList").innerHTML = html;
+}
 
 /* ---------- expenses ---------- */
 $("expCategory").innerHTML = CATEGORIES.map(c => `<option value="${c.id}">${c.name}</option>`).join("");
@@ -204,8 +305,9 @@ function renderExpenseMetrics() {
   const cat = catById(catId);
   const catSum = categoryMonthSum(catId);
   const catCount = monthExpenses().filter(e => e.category === catId).length;
+  const inc = monthlyIncome();
   $("mCategory").innerHTML = `Выбрано: <b>${cat.name}</b> — за месяц ${fmt(catSum)} (${catCount} трат)` +
-    (state.income && catSum ? ` · ${(catSum / state.income * 100).toFixed(1)}% дохода` : "") +
+    (inc && catSum ? ` · ${(catSum / inc * 100).toFixed(1)}% дохода` : "") +
     (cat.type === "wants" ? " · это «желания», тут проще всего сэкономить" : " · обязательная категория");
 
   // топ-3 категории месяца
@@ -229,12 +331,13 @@ function updatePreview() {
   const today = sum(state.expenses.filter(e => e.date === todayStr), e => e.amount);
   const catAfter = categoryMonthSum(catId) + amt;
   const todayAfter = today + amt;
+  const inc = monthlyIncome();
   let extra = "";
-  if (state.income && cat.type === "wants") {
-    const pct = catAfter / state.income * 100;
+  if (inc && cat.type === "wants") {
+    const pct = catAfter / inc * 100;
     if (pct > 10) extra = `<br><span class="warn">⚠️ ${pct.toFixed(0)}% дохода на «${cat.name}» — многовато для желаний</span>`;
   }
-  const hours = state.income ? amt / (state.income / 160) : null; // ~160 рабочих часов в месяце
+  const hours = inc ? amt / (inc / 160) : null; // ~160 рабочих часов в месяце
   box.innerHTML = `После этой траты:<br>
     Сегодня: <b>${fmt(todayAfter)}</b> · ${cat.name} за месяц: <b>${fmt(catAfter)}</b>
     ${hours ? `<br><span class="muted">Это ≈ ${hours.toFixed(1)} ч твоей работы</span>` : ""}${extra}`;
@@ -245,25 +348,26 @@ $("expCategory").addEventListener("change", () => { renderExpenseMetrics(); upda
 
 /* ---------- plan: 50/30/20 ---------- */
 function renderPlan() {
+  const inc = monthlyIncome();
   const exp = monthExpenses();
   const needs = sum(exp.filter(e => catById(e.category).type === "needs"), e => e.amount);
   const wants = sum(exp.filter(e => catById(e.category).type === "wants"), e => e.amount);
-  const savings = Math.max(0, state.income - needs - wants);
+  const savings = Math.max(0, inc - needs - wants);
 
   const parts = [
     { name: "Обязательное (норма ≤50%)", val: needs, limit: .5 },
     { name: "Желания (норма ≤30%)", val: wants, limit: .3 },
     { name: "Накопления (норма ≥20%)", val: savings, limit: .2, invert: true },
   ];
-  $("rule503020").innerHTML = state.income ? parts.map(p => {
-    const pct = p.val / state.income * 100;
+  $("rule503020").innerHTML = inc ? parts.map(p => {
+    const pct = p.val / inc * 100;
     const ok = p.invert ? pct >= p.limit * 100 : pct <= p.limit * 100;
     return `<div class="rule-row">
       <div class="rule-head"><span>${p.name}</span>
         <span class="${ok ? "ok" : "over"}">${fmt(p.val)} · ${pct.toFixed(0)}% ${ok ? "✓" : "✗"}</span></div>
       <div class="progress"><div class="progress-fill ${ok ? "" : "danger"}" style="width:${Math.min(100, pct)}%"></div></div>
     </div>`;
-  }).join("") : `<p class="empty">Укажи доход на вкладке «Обзор».</p>`;
+  }).join("") : `<p class="empty">Укажи плановый доход или добавь приход на вкладке «Обзор».</p>`;
 
   // emergency fund: 6 месяцев обязательных расходов (или средних трат, если needs пуст)
   const base = needs || sum(exp, e => e.amount) || 0;
@@ -289,25 +393,30 @@ function renderPlan() {
 /* ---------- персональные советы по данным ---------- */
 function renderAdvice() {
   const tips = [];
+  const inc = monthlyIncome();
   const exp = monthExpenses();
   const spent = sum(exp, e => e.amount);
 
-  if (state.income) {
-    const rate = (state.income - spent) / state.income * 100;
-    if (rate < 20) tips.push(`📉 Норма сбережений ${rate.toFixed(0)}% при цели 20%. Отложи сразу после зарплаты ${fmt(state.income * 0.2)} — и трать остаток, а не наоборот.`);
+  if (!actualIncome() && (state.income || spent)) {
+    tips.push(`💸 В этом месяце ещё не записано ни одного прихода. Отмечай зарплату, аванс и другие поступления на вкладке «Обзор» — так видно, сколько денег реально пришло.`);
+  }
+
+  if (inc) {
+    const rate = (inc - spent) / inc * 100;
+    if (rate < 20) tips.push(`📉 Норма сбережений ${rate.toFixed(0)}% при цели 20%. Отложи сразу после зарплаты ${fmt(inc * 0.2)} — и трать остаток, а не наоборот.`);
 
     const wantsByCat = {};
     exp.filter(e => catById(e.category).type === "wants").forEach(e => { wantsByCat[e.category] = (wantsByCat[e.category] || 0) + e.amount; });
     const top = Object.entries(wantsByCat).sort((a, b) => b[1] - a[1])[0];
-    if (top && top[1] > state.income * 0.05) {
+    if (top && top[1] > inc * 0.05) {
       const cut = Math.round(top[1] * 0.2);
-      tips.push(`✂️ «${catById(top[0]).name}» — уже ${fmt(top[1])} (${Math.round(top[1] / state.income * 100)}% дохода). Сократи на 20%: это +${fmt(cut)}/мес в накопления, за год ${fmt(cut * 12)}.`);
+      tips.push(`✂️ «${catById(top[0]).name}» — уже ${fmt(top[1])} (${Math.round(top[1] / inc * 100)}% дохода). Сократи на 20%: это +${fmt(cut)}/мес в накопления, за год ${fmt(cut * 12)}.`);
     }
   }
 
   if (state.debts.length) {
     const minTotal = sum(state.debts, d => d.minPayment);
-    if (state.income && minTotal / state.income > 0.3) {
+    if (inc && minTotal / inc > 0.3) {
       tips.push(`🚨 Платежи по долгам ${fmt(minTotal)}/мес — больше 30% дохода. Это опасная зона: никаких новых кредитов, все свободные деньги — на гашение.`);
     }
     const hot = [...state.debts].sort((a, b) => b.rate - a.rate)[0];
@@ -374,7 +483,8 @@ function renderGoals() {
   // сводка по всем планам накопления
   const totalMonthly = sum(state.goals, g => g.monthly || 0);
   const monthSpent = sum(monthExpenses(), e => e.amount);
-  const free = state.income ? state.income - monthSpent : null;
+  const inc = monthlyIncome();
+  const free = inc ? inc - monthSpent : null;
   $("goalSummary").innerHTML = state.goals.length
     ? `На все цели: <b>${fmt(totalMonthly)}/мес</b>` +
       (free !== null ? ` · свободно ${fmt(free)}/мес ` + (totalMonthly > free ? `<span style="color:var(--warn)">⚠️ цели больше свободных денег</span>` : `<span style="color:var(--accent)">✓ по силам</span>`) : "")
@@ -448,7 +558,8 @@ function renderDebts() {
   const total = sum(state.debts, d => d.balance);
   const minTotal = sum(state.debts, d => d.minPayment);
   $("debtTotal").textContent = fmt(total);
-  const loadPct = state.income ? minTotal / state.income * 100 : null;
+  const inc = monthlyIncome();
+  const loadPct = inc ? minTotal / inc * 100 : null;
   $("debtLoad").textContent = state.debts.length
     ? `мин. платежи ${fmt(minTotal)}/мес` + (loadPct !== null ? ` · ${loadPct.toFixed(0)}% дохода ${loadPct > 30 ? "⚠️ опасно (>30%)" : "✓"}` : "")
     : "долгов нет — отлично! 🎉";
@@ -485,14 +596,19 @@ function renderDebts() {
 function renderData() {
   const expTotal = sum(state.expenses, e => e.amount);
   const monthExp = monthExpenses();
+  const incTotal = sum(state.incomes, i => i.amount);
+  const monthInc = monthIncomes();
   const habitsOn = Object.values(state.habits || {}).filter(Boolean).length;
+  const cnt = (n, one, few, many) => `${n} ${plural(n, one, few, many)}`;
   const rows = [
-    { key: "income",   show: state.income > 0,   label: "Доход",                sub: fmt(state.income), btn: "Сбросить доход" },
-    { key: "expenses", show: state.expenses.length > 0, label: "Все траты",      sub: `${state.expenses.length} записей · ${fmt(expTotal)}`, btn: "Удалить все траты" },
-    { key: "month",    show: monthExp.length > 0, label: "Траты за этот месяц", sub: `${monthExp.length} записей · ${fmt(sum(monthExp, e => e.amount))}`, btn: "Удалить за месяц" },
-    { key: "goals",    show: state.goals.length > 0, label: "Цели накопления",  sub: `${state.goals.length} шт. · накоплено ${fmt(sum(state.goals, g => g.saved))}`, btn: "Удалить цели" },
-    { key: "debts",    show: state.debts.length > 0, label: "Долги",             sub: `${state.debts.length} шт. · ${fmt(sum(state.debts, d => d.balance))}`, btn: "Удалить долги" },
-    { key: "habits",   show: habitsOn > 0,       label: "Отмеченные правила",   sub: `${habitsOn} из ${HABITS.length}`, btn: "Сбросить правила" },
+    { key: "income",       show: state.income > 0,            label: "Плановый доход",        sub: fmt(state.income), btn: "Сбросить план" },
+    { key: "incomes",      show: state.incomes.length > 0,    label: "Все приходы",           sub: `${cnt(state.incomes.length, "приход", "прихода", "приходов")} · ${fmt(incTotal)}`, btn: "Удалить все приходы" },
+    { key: "incomesMonth", show: monthInc.length > 0,         label: "Приходы за этот месяц", sub: `${cnt(monthInc.length, "приход", "прихода", "приходов")} · ${fmt(sum(monthInc, i => i.amount))}`, btn: "Удалить за месяц" },
+    { key: "expenses",     show: state.expenses.length > 0,   label: "Все траты",             sub: `${cnt(state.expenses.length, "запись", "записи", "записей")} · ${fmt(expTotal)}`, btn: "Удалить все траты" },
+    { key: "month",        show: monthExp.length > 0,         label: "Траты за этот месяц",   sub: `${cnt(monthExp.length, "запись", "записи", "записей")} · ${fmt(sum(monthExp, e => e.amount))}`, btn: "Удалить за месяц" },
+    { key: "goals",        show: state.goals.length > 0,      label: "Цели накопления",       sub: `${cnt(state.goals.length, "цель", "цели", "целей")} · накоплено ${fmt(sum(state.goals, g => g.saved))}`, btn: "Удалить цели" },
+    { key: "debts",        show: state.debts.length > 0,      label: "Долги",                 sub: `${cnt(state.debts.length, "долг", "долга", "долгов")} · ${fmt(sum(state.debts, d => d.balance))}`, btn: "Удалить долги" },
+    { key: "habits",       show: habitsOn > 0,                label: "Отмеченные правила",    sub: `${habitsOn} из ${HABITS.length}`, btn: "Сбросить правила" },
   ].filter(r => r.show);
 
   $("dataList").innerHTML = rows.length ? rows.map(r => `
@@ -507,16 +623,20 @@ function renderData() {
 }
 
 const WIPE_CONFIRM = {
-  income:   "Сбросить доход? Расходы, цели и долги останутся.",
-  expenses: "Удалить ВСЕ траты? Это действие нельзя отменить.",
-  month:    "Удалить траты только за этот месяц? Прошлые месяцы останутся.",
-  goals:    "Удалить все цели накопления?",
-  debts:    "Удалить все долги из списка?",
-  habits:   "Снять все галочки с правил?",
+  income:       "Сбросить плановый доход? Приходы, траты, цели и долги останутся.",
+  incomes:      "Удалить ВСЕ приходы? Это действие нельзя отменить.",
+  incomesMonth: "Удалить приходы только за этот месяц? Прошлые месяцы останутся.",
+  expenses:     "Удалить ВСЕ траты? Это действие нельзя отменить.",
+  month:        "Удалить траты только за этот месяц? Прошлые месяцы останутся.",
+  goals:        "Удалить все цели накопления?",
+  debts:        "Удалить все долги из списка?",
+  habits:       "Снять все галочки с правил?",
 };
 function wipeData(key) {
   if (!confirm(WIPE_CONFIRM[key])) return;
   if (key === "income") state.income = 0;
+  if (key === "incomes") state.incomes = [];
+  if (key === "incomesMonth") state.incomes = state.incomes.filter(i => monthKey(i.date) !== thisMonth);
   if (key === "expenses") state.expenses = [];
   if (key === "month") state.expenses = state.expenses.filter(e => monthKey(e.date) !== thisMonth);
   if (key === "goals") state.goals = [];
@@ -526,8 +646,8 @@ function wipeData(key) {
 }
 $("wipeAll").addEventListener("click", () => {
   if (!confirm("Стереть ВСЕ данные без возможности восстановления?")) return;
-  if (!confirm("Точно? Доход, траты, цели, долги и правила будут удалены.")) return;
-  state = { income: 0, expenses: [], goals: [], debts: [], habits: {} };
+  if (!confirm("Точно? Плановый доход, приходы, траты, цели, долги и правила будут удалены.")) return;
+  state = { income: 0, incomes: [], expenses: [], goals: [], debts: [], habits: {} };
   save(); renderAll();
 });
 
@@ -535,6 +655,8 @@ $("wipeAll").addEventListener("click", () => {
 document.addEventListener("click", e => {
   const t = e.target;
   if (t.dataset.wipe) wipeData(t.dataset.wipe);
+  if (t.id === "incToggle") { incomesExpanded = !incomesExpanded; renderIncomes(); }
+  if (t.dataset.delInc) { state.incomes = state.incomes.filter(x => x.id !== t.dataset.delInc); save(); renderAll(); }
   if (t.dataset.delExp) { state.expenses = state.expenses.filter(x => x.id !== t.dataset.delExp); save(); renderAll(); }
   if (t.dataset.delGoal) { state.goals = state.goals.filter(x => x.id !== t.dataset.delGoal); save(); renderAll(); }
   if (t.dataset.delDebt) { state.debts = state.debts.filter(x => x.id !== t.dataset.delDebt); save(); renderAll(); }
@@ -557,7 +679,7 @@ document.addEventListener("click", e => {
 });
 
 /* ---------- render ---------- */
-function renderAll() { renderDashboard(); renderExpenses(); renderPlan(); renderDebts(); renderData(); }
+function renderAll() { renderDashboard(); renderIncomes(); renderExpenses(); renderPlan(); renderDebts(); renderData(); }
 renderAll();
 
 /* ---------- PWA ---------- */

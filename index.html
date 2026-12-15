@@ -25,11 +25,12 @@
   <!-- ================= ОБЗОР ================= -->
   <section class="tab active" id="tab-dashboard">
     <div class="card income-card">
-      <label>Доход в месяц, ₽</label>
+      <label>Плановый доход в месяц, ₽</label>
       <div class="income-row">
         <input type="text" id="incomeInput" inputmode="numeric" placeholder="например 80 000">
         <button class="btn small" id="saveIncome">OK</button>
       </div>
+      <p class="hint" id="incomeFact"></p>
     </div>
 
     <div class="grid2">
@@ -41,7 +42,7 @@
       <div class="card stat">
         <div class="stat-label">Свободно</div>
         <div class="stat-value" id="statLeft">—</div>
-        <div class="stat-sub">доход − расходы</div>
+        <div class="stat-sub" id="statLeftSub">доход − расходы</div>
       </div>
       <div class="card stat">
         <div class="stat-label">В день (среднее)</div>
@@ -59,6 +60,22 @@
       <h3>Норма сбережений</h3>
       <div class="progress"><div class="progress-fill" id="savingsRateBar"></div></div>
       <p class="hint" id="savingsRateText"></p>
+    </div>
+
+    <div class="card">
+      <h3>💰 Приходы <span class="badge" id="incMonthBadge"></span></h3>
+      <p class="hint">Записывай деньги, когда они реально пришли: зарплата, аванс, подработка, подарок.</p>
+      <p class="hint" id="incBreakdown"></p>
+      <form id="incomeForm" class="form">
+        <input type="text" id="incAmount" inputmode="numeric" placeholder="Сумма, ₽" required>
+        <select id="incSource"></select>
+        <div class="row2">
+          <input type="date" id="incDate">
+          <input type="text" id="incNote" placeholder="Комментарий">
+        </div>
+        <button class="btn primary" type="submit">＋ Добавить приход</button>
+      </form>
+      <div id="incomeList" class="list"></div>
     </div>
 
     <div class="card">
@@ -190,7 +207,7 @@
     </div>
     <div class="card" style="border-left:3px solid var(--danger)">
       <h3>Полный сброс</h3>
-      <p class="hint">Стереть всё сразу: доход, траты, цели, долги и отмеченные правила.</p>
+      <p class="hint">Стереть всё сразу: плановый доход, приходы, траты, цели, долги и отмеченные правила.</p>
       <button class="btn danger" id="wipeAll" style="width:100%">🗑️ Стереть все данные</button>
     </div>
   </section>

@@ -139,6 +139,8 @@ input[type="date"]::-webkit-calendar-picker-indicator {
 .li-title { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 .li-sub { font-size: 12px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
 .li-amount { font-weight: 700; white-space: nowrap; flex-shrink: 0; }
+.li-amount.plus { color: var(--accent); }
+#incomeList { margin-top: 12px; }
 .li-del { background: none; border: none; color: var(--muted); font-size: 16px; cursor: pointer; padding: 8px; flex-shrink: 0; min-width: 32px; min-height: 32px; }
 .empty { color: var(--muted); font-size: 13px; text-align: center; padding: 12px; }
 
