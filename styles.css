@@ -181,3 +181,36 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   main { padding: 12px; }
   .card { padding: 14px; }
 }
+
+/* Метрики и живой превью */
+.metrics-row { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.metrics-row > div { min-width: 0; }
+.m-val { font-size: 19px; font-weight: 700; }
+.m-cat-line { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; color: var(--muted); }
+.m-cat-line b { color: var(--text); font-weight: 600; }
+.preview {
+  background: var(--card2); border-left: 3px solid var(--accent2);
+  border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.5; color: var(--text);
+}
+.preview .muted { color: var(--muted); }
+.preview .warn { color: var(--warn); }
+
+/* Экран «Ещё»: удаление данных */
+.btn.danger { background: #7f1d1d; color: #fecaca; border-color: #b91c1c; font-weight: 600; }
+.btn.danger:active { background: #991b1b; }
+.data-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+
+/* Советы и привычки */
+.advice-item { font-size: 14px; line-height: 1.5; padding: 8px 0; border-bottom: 1px solid #ffffff0a; }
+.advice-item:last-child { border-bottom: none; padding-bottom: 0; }
+.habit { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-bottom: 1px solid #ffffff0a; cursor: pointer; }
+.habit:last-child { border-bottom: none; }
+.habit input[type="checkbox"] {
+  width: 22px; height: 22px; min-height: 22px; flex-shrink: 0; margin-top: 1px;
+  accent-color: var(--accent); cursor: pointer;
+}
+.habit span { font-size: 14px; line-height: 1.45; }
+.habit.done span { color: var(--muted); text-decoration: line-through; }
+.goal-timeline { font-size: 12px; color: var(--muted); line-height: 1.6; margin-top: 4px; }
+.goal-timeline .warn { color: var(--warn); }
+.goal-timeline .ok { color: var(--accent); }

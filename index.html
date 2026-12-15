@@ -27,7 +27,7 @@
     <div class="card income-card">
       <label>Доход в месяц, ₽</label>
       <div class="income-row">
-        <input type="number" id="incomeInput" inputmode="numeric" placeholder="например 80000">
+        <input type="text" id="incomeInput" inputmode="numeric" placeholder="например 80 000">
         <button class="btn small" id="saveIncome">OK</button>
       </div>
     </div>
@@ -77,13 +77,26 @@
     <div class="card">
       <h3>Добавить трату</h3>
       <form id="expenseForm" class="form">
-        <input type="number" id="expAmount" inputmode="decimal" step="0.01" placeholder="Сумма, ₽" required>
+        <input type="text" id="expAmount" inputmode="decimal" placeholder="Сумма, ₽" required>
         <select id="expCategory"></select>
         <input type="date" id="expDate">
         <input type="text" id="expNote" placeholder="Комментарий (необязательно)">
+        <div class="preview" id="expPreview" hidden></div>
         <button class="btn primary" type="submit">＋ Добавить</button>
       </form>
     </div>
+
+    <div class="card">
+      <h3>Сколько и куда</h3>
+      <div class="metrics-row">
+        <div><div class="stat-label">Сегодня</div><div class="m-val" id="mToday">0 ₽</div></div>
+        <div><div class="stat-label">За 7 дней</div><div class="m-val" id="mWeek">0 ₽</div></div>
+        <div><div class="stat-label">За месяц</div><div class="m-val" id="mMonth">0 ₽</div></div>
+      </div>
+      <p class="hint" id="mCategory"></p>
+      <div id="mTopCats"></div>
+    </div>
+
     <div class="card">
       <h3>История <span class="badge" id="expCount"></span></h3>
       <div id="expenseList" class="list"></div>
@@ -92,6 +105,16 @@
 
   <!-- ================= ПЛАН ================= -->
   <section class="tab" id="tab-plan">
+    <div class="card tip-card">
+      <h3>💡 Твои советы</h3>
+      <div id="adviceList"></div>
+    </div>
+
+    <div class="card">
+      <h3>📌 Правила на каждый день</h3>
+      <div id="habitList"></div>
+    </div>
+
     <div class="card">
       <h3>Правило 50 / 30 / 20</h3>
       <p class="hint">50% — обязательное (жильё, еда, транспорт), 30% — желания, 20% — накопления и погашение долгов.</p>
@@ -106,12 +129,14 @@
 
     <div class="card">
       <h3>🎯 Цели накопления</h3>
+      <p class="hint" id="goalSummary"></p>
       <form id="goalForm" class="form">
         <input type="text" id="goalName" placeholder="Название (напр. Отпуск)" required>
         <div class="row2">
-          <input type="number" id="goalTarget" placeholder="Цель, ₽" required>
-          <input type="number" id="goalSaved" placeholder="Уже отложено, ₽" value="0">
+          <input type="text" id="goalTarget" inputmode="numeric" placeholder="Цель, ₽" required>
+          <input type="text" id="goalSaved" inputmode="numeric" placeholder="Уже отложено, ₽" value="0">
         </div>
+        <input type="text" id="goalMonthly" inputmode="numeric" placeholder="Откладываешь в месяц, ₽ (необязательно)">
         <input type="date" id="goalDeadline">
         <button class="btn primary" type="submit">＋ Добавить цель</button>
       </form>
@@ -132,10 +157,10 @@
       <form id="debtForm" class="form">
         <input type="text" id="debtName" placeholder="Кому / название (напр. Кредитка Сбера)" required>
         <div class="row2">
-          <input type="number" id="debtBalance" placeholder="Остаток, ₽" required>
+          <input type="text" id="debtBalance" inputmode="numeric" placeholder="Остаток, ₽" required>
           <input type="number" id="debtRate" placeholder="Ставка, % годовых" step="0.1" value="0">
         </div>
-        <input type="number" id="debtMinPayment" placeholder="Мин. платёж в месяц, ₽">
+        <input type="text" id="debtMinPayment" inputmode="numeric" placeholder="Мин. платёж в месяц, ₽">
         <button class="btn primary" type="submit">＋ Добавить долг</button>
       </form>
     </div>
@@ -155,6 +180,20 @@
       <div id="strategyOrder" class="list"></div>
     </div>
   </section>
+
+  <!-- ================= ДАННЫЕ ================= -->
+  <section class="tab" id="tab-data">
+    <div class="card">
+      <h3>Удаление данных</h3>
+      <p class="hint">Данные хранятся только на этом устройстве. Удаление необратимо — отменить его будет нельзя.</p>
+      <div id="dataList" class="list"></div>
+    </div>
+    <div class="card" style="border-left:3px solid var(--danger)">
+      <h3>Полный сброс</h3>
+      <p class="hint">Стереть всё сразу: доход, траты, цели, долги и отмеченные правила.</p>
+      <button class="btn danger" id="wipeAll" style="width:100%">🗑️ Стереть все данные</button>
+    </div>
+  </section>
 </main>
 
 <nav class="tabbar">
@@ -162,6 +201,7 @@
   <button class="tabbtn" data-tab="expenses"><span>🧾</span>Траты</button>
   <button class="tabbtn" data-tab="plan"><span>🎯</span>План</button>
   <button class="tabbtn" data-tab="debts"><span>⚠️</span>Долги</button>
+  <button class="tabbtn" data-tab="data"><span>⚙️</span>Ещё</button>
 </nav>
 
 <script src="app.js"></script>
